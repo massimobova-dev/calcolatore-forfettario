@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Calcolatore Forfettario</title>
+<style>
+  body { font-family: Arial, sans-serif; background: #f4f6f8; margin: 0; padding: 20px; }
+  .box { max-width: 460px; margin: 30px auto; background: #fff; padding: 24px; border-radius: 12px; box-shadow: 0 2px 10px rgba(0,0,0,.08); }
+  h1 { font-size: 22px; margin-top: 0; }
+  label { display: block; margin-top: 14px; font-weight: bold; font-size: 14px; }
+  input, select { width: 100%; padding: 10px; margin-top: 6px; border: 1px solid #ccc; border-radius: 6px; font-size: 16px; box-sizing: border-box; }
+  .check { display: flex; align-items: center; gap: 8px; font-weight: normal; }
+  .check input { width: auto; margin: 0; }
+  button { width: 100%; margin-top: 20px; padding: 12px; background: #1a73e8; color: #fff; border: 0; border-radius: 6px; font-size: 16px; cursor: pointer; }
+  #risultato { margin-top: 20px; }
+  .riga { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid #eee; }
+  .totale { font-weight: bold; }
+  .alert { margin-top: 12px; padding: 10px; border-radius: 6px; font-size: 14px; }
+  .ok { background: #e6f4ea; color: #137333; }
+  .warn { background: #fef7e0; color: #b06000; }
+  .danger { background: #fce8e6; color: #c5221f; }
+  .nota { margin-top: 16px; font-size: 12px; color: #666; }
+  .nascosto { display: none; }
+</style>
+</head>
+<body>
+<div class="box">
+  <h1>Calcolatore Forfettario</h1>
+
+  <label for="fatturato">Fatturato annuo (€)</label>
+  <input type="number" id="fatturato" min="0" step="0.01" placeholder="es. 30000">
+
+  <label for="attivita">Tipo di attività</label>
+  <select id="attivita">
+    <option value="0.78">Servizi professionali / informatica (78%)</option>
+    <option value="0.40">Commercio al dettaglio (40%)</option>
+    <option value="0.86">Intermediari e altre attività (86%)</option>
+    <option value="0.67">Costruzioni e attività immobiliari (67%)</option>
+  </select>
+
+  <label for="aliquota">Aliquota imposta sostitutiva</label>
+  <select id="aliquota">
+    <option value="0.05">5% (startup, primi 5 anni)</option>
+    <option value="0.15">15% (ordinaria)</option>
+  </select>
+
+  <label for="cassa">Gestione contributiva INPS</label>
+  <select id="cassa" onchange="aggiornaCassa()">
+    <option value="separata">Gestione separata (freelance senza cassa)</option>
+    <option value="artigiani">Artigiani</option>
+    <option value="commercianti">Commercianti</option>
+  </select>
+
+  <label for="inps">Aliquota contributi INPS (%)</label>
+  <input type="number" id="inps" value="26.07" min="0" max="100" step="0.01">
+
+  <div id="extraCassa" class="nascosto">
+    <label for="minimale">Reddito minimale (€)</label>
+    <input type="number" id="minimale" value="18808" min="0" step="1">
+
+    <label class="check" for="riduzione">
+      <input type="checkbox" id="riduzione">
+      Riduzione contributiva del 35% (se richiesta)
+    </label>
+  </div>
+
+  <button onclick="calcola()">Calcola</button>
+
+  <div id="risultato"></div>
+
+  <p class="nota">Strumento di stima a scopo informativo, non costituisce consulenza fiscale. Valori INPS riferiti al 2026 (circolari INPS n. 8 e n. 14 del 2026): cambiano ogni anno, verificali sul sito INPS e con un commercialista.</p>
+</div>
+
+<script>
+const LIMITE = 85000;
+const LIMITE_USCITA = 100000;
+
+const PRESET = {
+  separata: 26.07,
+  artigiani: 24,
+  commercianti: 24.48
+};
+
+function euro(valore) {
+  return valore.toLocaleString("it-IT", { style: "currency", currency: "EUR" });
+}
+
+function aggiornaCassa() {
+  const cassa = document.getElementById("cassa").value;
+  document.getElementById("inps").value = PRESET[cassa];
+  document.getElementById("extraCassa").classList.toggle("nascosto", cassa === "separata");
+}
+
+function calcola() {
+  const fatturato = parseFloat(document.getElementById("fatturato").value);
+  const coefficiente = parseFloat(document.getElementById("attivita").value);
+  const aliquota = parseFloat(document.getElementById("aliquota").value);
+  const aliquotaInps = parseFloat(document.getElementById("inps").value) / 100;
+  const cassa = document.getElementById("cassa").value;
+  const out = document.getElementById("risultato");
+
+  if (isNaN(fatturato) || fatturato < 0 || isNaN(aliquotaInps)) {
+    out.innerHTML = '<div class="alert danger">Inserisci valori validi.</div>';
+    return;
+  }
+
+  const imponibile = fatturato * coefficiente;
+  let inps;
+
+  if (cassa === "separata") {
+    inps = imponibile * aliquotaInps;
+  } else {
+    const minimale = parseFloat(document.getElementById("minimale").value);
+    if (isNaN(minimale) || minimale < 0) {
+      out.innerHTML = '<div class="alert danger">Inserisci un reddito minimale valido.</div>';
+      return;
+    }
+    const base = Math.max(imponibile, minimale);
+    const sogliaScaglione = 56224;
+    inps = Math.min(base, sogliaScaglione) * aliquotaInps;
+    if (base > sogliaScaglione) {
+      inps += (base - sogliaScaglione) * (aliquotaInps + 0.01);
+    }
+    if (document.getElementById("riduzione").checked) {
+      inps = inps * 0.65;
+    }
+  }
+
+  const baseImposta = Math.max(imponibile - inps, 0);
+  const imposta = baseImposta * aliquota;
+  const accantonare = inps + imposta;
+  const netto = fatturato - accantonare;
+  const margine = LIMITE - fatturato;
+
+  let avviso;
+  if (fatturato > LIMITE_USCITA) {
+    avviso = '<div class="alert danger">Hai superato ' + euro(LIMITE_USCITA) + ': esci dal regime forfettario già dal momento del superamento e dalle fatture successive si applica l\'IVA. Verifica con un commercialista.</div>';
+  } else if (fatturato > LIMITE) {
+    avviso = '<div class="alert warn">Hai superato ' + euro(LIMITE) + ': puoi restare forfettario fino a fine anno, ma dall\'anno successivo passi al regime ordinario.</div>';
+  } else if (margine < LIMITE * 0.1) {
+    avviso = '<div class="alert warn">Sei vicino al limite: ti restano ' + euro(margine) + ' prima di ' + euro(LIMITE) + '.</div>';
+  } else {
+    avviso = '<div class="alert ok">Ti restano ' + euro(margine) + ' prima del limite di ' + euro(LIMITE) + '.</div>';
+  }
+
+  out.innerHTML =
+    '<div class="riga"><span>Reddito imponibile</span><span>' + euro(imponibile) + '</span></div>' +
+    '<div class="riga"><span>Contributi INPS</span><span>' + euro(inps) + '</span></div>' +
+    '<div class="riga"><span>Imposta sostitutiva</span><span>' + euro(imposta) + '</span></div>' +
+    '<div class="riga totale"><span>Da accantonare</span><span>' + euro(accantonare) + '</span></div>' +
+    '<div class="riga totale"><span>Netto stimato</span><span>' + euro(netto) + '</span></div>' +
+    avviso;
+}
+</script>
+</body>
+</html>
